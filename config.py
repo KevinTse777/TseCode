@@ -1,0 +1,45 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+from features.skills.loader import SkillLoader
+
+
+load_dotenv(override=True)
+
+
+@dataclass(frozen=True)
+class Settings:
+    workdir: Path
+    model: str
+    anthropic_api_key: str | None
+    anthropic_base_url: str | None
+    system: str
+
+
+def load_settings() -> Settings:
+    workdir = Path.cwd()
+    model = os.environ["MODEL_ID"]
+    anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
+    anthropic_base_url = os.getenv("ANTHROPIC_BASE_URL")
+
+    SKILL_LOADER = SkillLoader(workdir / "skills")
+    system = (
+        f"""You are a coding agent at {workdir}.
+Use load_skill to access specialized knowledge before tackling unfamiliar topics.
+
+Skills available:
+{SKILL_LOADER.get_descriptions()}"""
+    )
+
+    return Settings(
+        workdir=workdir,
+        model=model,
+        anthropic_api_key=anthropic_api_key,
+        anthropic_base_url=anthropic_base_url,
+        system=system,
+    )
+
+
+settings = load_settings()
