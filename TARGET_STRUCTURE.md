@@ -1,17 +1,17 @@
 # TseCode Target Structure
 
-这份文档记录 `TseCode` 这个项目的目标目录结构。
+这份文档记录 `TseCode` 的架构目标与当前落地状态。
 
-目标不是一开始就把所有功能一次性写完，而是按照原项目的 12 个阶段逐步演进，同时始终保持“按功能拆文件”的结构。
+核心约束：**`features/` 目录保持扁平，不再新增二级子目录**。每个阶段能力对应一个或少量文件，按 `s01 -> s12` 逐步演进。
 
 ## 设计原则
 
 - 保留原项目 `s01 -> s12` 的能力引入顺序
-- 从第一阶段开始就拆模块，不走单文件堆叠
-- 每一阶段只新增一个核心机制
-- 先保证最小可运行，再继续扩展
+- 先最小可运行，再逐步增强
+- 一项能力一个模块，避免主循环膨胀
+- `features/` 只放平铺文件，不做 `features/x/` 目录分层
 
-## 目标目录
+## 目标目录（当前风格）
 
 ```text
 TseCode/
@@ -21,35 +21,26 @@ TseCode/
 │  └─ client.py
 ├─ core/
 │  ├─ loop.py
-│  ├─ message_state.py
-│  └─ tool_dispatch.py
+│  └─ diagnostics.py
 ├─ tools/
 │  ├─ bash_tool.py
 │  ├─ file_tools.py
-│  ├─ registry.py
-│  └─ schemas.py
+│  └─ registry.py
 ├─ features/
-│  ├─ todo/
-│  │  ├─ manager.py
-│  │  └─ tool.py
-│  ├─ subagent/
-│  │  └─ runner.py
-│  ├─ skills/
-│  │  └─ loader.py
-│  ├─ compact/
-│  │  ├─ micro.py
-│  │  └─ auto.py
-│  ├─ tasks/
-│  │  └─ manager.py
-│  ├─ background/
-│  │  └─ manager.py
-│  ├─ team/
-│  │  ├─ message_bus.py
-│  │  ├─ teammate_manager.py
-│  │  └─ protocols.py
-│  └─ worktree/
-│     ├─ manager.py
-│     └─ events.py
+│  ├─ todo.py
+│  ├─ runner.py            # subagent
+│  ├─ loader.py            # skill loading
+│  ├─ context_compact.py   # s06
+│  ├─ task_system.py       # s07 (规划)
+│  ├─ background_tasks.py  # s08 (规划)
+│  ├─ team_bus.py          # s09 (规划)
+│  ├─ team_protocols.py    # s10 (规划)
+│  ├─ autonomous_team.py   # s11 (规划)
+│  └─ worktree_isolation.py# s12 (规划)
+├─ skills/
+│  └─ */SKILL.md
+├─ tests/
+│  └─ test_todo_loop.py
 └─ storage/
    ├─ .tasks/
    ├─ .team/
@@ -58,203 +49,121 @@ TseCode/
    └─ .transcripts/
 ```
 
-## 每层职责
+## 当前已实现（代码已存在）
+
+- `app.py`：CLI 入口，维护会话 history
+- `config.py`：集中管理 `settings`、system prompt、技能目录
+- `llm/client.py`：创建并导出 LLM client
+- `core/loop.py`：主循环（工具调度、todo 提醒、context compact 接入）
+- `core/diagnostics.py`：时延与调用日志
+- `tools/bash_tool.py`：bash 执行与安全拦截
+- `tools/file_tools.py`：读/写/编辑文件
+- `tools/registry.py`：工具 schema 与 handler 注册
+- `features/todo.py`：todo 管理
+- `features/runner.py`：subagent 执行
+- `features/loader.py`：skill 加载
+- `features/context_compact.py`：三层上下文压缩（micro + auto + manual trigger）
+
+## 分层职责
 
 ### 根目录
 
-- `app.py`
-  交互入口，负责 REPL 或主程序启动。
-- `config.py`
-  统一管理 `settings`、模型名、工作目录、API 配置和系统提示。
+- `app.py`：交互启动与单轮输入
+- `config.py`：全局配置与 system prompt 组装
 
 ### `llm/`
 
-- `client.py`
-  负责创建和导出 LLM client，不承担业务逻辑。
+- `client.py`：模型客户端初始化，不承载业务逻辑
 
 ### `core/`
 
-- `loop.py`
-  放 agent loop 主循环。
-- `message_state.py`
-  后续放消息历史、上下文状态等抽象。
-- `tool_dispatch.py`
-  后续放工具分发逻辑，让“新增工具不改主循环”。
+- `loop.py`：agent loop 主状态机
+- `diagnostics.py`：诊断打点与性能统计
 
 ### `tools/`
 
-- `bash_tool.py`
-  shell 命令执行。
-- `file_tools.py`
-  文件读写编辑。
-- `registry.py`
-  汇总工具 schema 和 handler。
-- `schemas.py`
-  放工具定义，避免 schema 散落各处。
+- `bash_tool.py`：命令执行
+- `file_tools.py`：文件工具
+- `registry.py`：工具协议层（schema + handler）
 
-### `features/`
+### `features/`（扁平）
 
-这里放随阶段逐步加入的能力模块。
-
-- `todo/`
-  对应 `s03`
-- `subagent/`
-  对应 `s04`
-- `skills/`
-  对应 `s05`
-- `compact/`
-  对应 `s06`
-- `tasks/`
-  对应 `s07`
-- `background/`
-  对应 `s08`
-- `team/`
-  对应 `s09-s11`
-- `worktree/`
-  对应 `s12`
+- `todo.py` 对应 `s03`
+- `runner.py` 对应 `s04`
+- `loader.py` 对应 `s05`
+- `context_compact.py` 对应 `s06`
+- 其余阶段（`s07-s12`）按单文件或少量平铺文件继续补齐
 
 ### `storage/`
 
-持久化运行时数据，不和代码逻辑混在一起。
+持久化运行数据，不与代码混放。
 
-- `.tasks/`
-  任务 JSON
-- `.team/`
-  团队配置与收件箱
-- `.worktrees/`
-  worktree 索引与事件
-- `.transcripts/`
-  压缩前的对话存档
+- `.tasks/`：任务状态
+- `.team/`：团队协作状态与收件箱
+- `.worktrees/`：worktree 元信息
+- `.transcripts/`：上下文压缩前的对话存档
 
-## 12 个阶段如何落到这个结构上
+## 12 阶段映射（按扁平文件推进）
 
 ### s01 Agent Loop
-
-先只使用这些文件：
-
-```text
-TseCode/
-├─ app.py
-├─ config.py
-├─ llm/client.py
-├─ core/loop.py
-└─ tools/bash_tool.py
-```
-
-目标：只支持 `bash`，跑通最小 agent loop。
-
-### s02 Tool Use
-
-新增：
-
-- `tools/file_tools.py`
-- `tools/registry.py`
-- `core/tool_dispatch.py`
-
-目标：加入 `read_file`、`write_file`、`edit_file`，并引入 dispatch map。
-
-### s03 TodoWrite
-
-新增：
-
-- `features/todo/manager.py`
-- `features/todo/tool.py`
-
-目标：让 agent 有计划跟踪能力。
-
-### s04 Subagent
-
-新增：
-
-- `features/subagent/runner.py`
-
-目标：把大任务拆给独立上下文的子 agent。
-
-### s05 Skill Loading
-
-新增：
-
-- `features/skills/loader.py`
-
-目标：按需加载知识，不把所有说明硬塞到 system prompt。
-
-### s06 Context Compact
-
-新增：
-
-- `features/compact/micro.py`
-- `features/compact/auto.py`
-
-目标：清理旧工具结果，并在上下文过大时自动压缩。
-
-### s07 Task System
-
-新增：
-
-- `features/tasks/manager.py`
-- `storage/.tasks/`
-
-目标：任务持久化到磁盘，支持依赖关系。
-
-### s08 Background Tasks
-
-新增：
-
-- `features/background/manager.py`
-
-目标：慢任务后台运行，主循环继续推进。
-
-### s09 Agent Teams
-
-新增：
-
-- `features/team/message_bus.py`
-- `features/team/teammate_manager.py`
-- `storage/.team/`
-
-目标：让队友成为持久化 agent，而不是一次性 subagent。
-
-### s10 Team Protocols
-
-新增：
-
-- `features/team/protocols.py`
-
-目标：为关机、计划审批等协作行为建立统一协议。
-
-### s11 Autonomous Agents
-
-继续扩展：
-
-- `features/team/teammate_manager.py`
-
-目标：队友进入 idle 后能自己扫描任务并认领工作。
-
-### s12 Worktree Isolation
-
-新增：
-
-- `features/worktree/manager.py`
-- `features/worktree/events.py`
-- `storage/.worktrees/`
-
-目标：任务绑定独立 worktree，做到并行执行互不污染。
-
-## 当前状态和后续方向
-
-当前 `TseCode` 已经有了第一批基础文件：
 
 - `app.py`
 - `config.py`
 - `llm/client.py`
 - `core/loop.py`
 - `tools/bash_tool.py`
+
+### s02 Tool Use
+
 - `tools/file_tools.py`
 - `tools/registry.py`
 
-这说明项目已经开始朝“分文件版 agent harness”演进了。
+### s03 TodoWrite
 
-后面继续做时，优先保持两点：
+- `features/todo.py`
 
-- 不要为了提前铺结构，把后续阶段逻辑一次性写完
-- 每新增一个能力，都把它放到对应模块目录里
+### s04 Subagent
+
+- `features/runner.py`
+
+### s05 Skill Loading
+
+- `features/loader.py`
+
+### s06 Context Compact
+
+- `features/context_compact.py`
+
+### s07 Task System（规划）
+
+- `features/task_system.py`
+- `storage/.tasks/`
+
+### s08 Background Tasks（规划）
+
+- `features/background_tasks.py`
+
+### s09 Agent Teams（规划）
+
+- `features/team_bus.py`
+- `storage/.team/`
+
+### s10 Team Protocols（规划）
+
+- `features/team_protocols.py`
+
+### s11 Autonomous Agents（规划）
+
+- `features/autonomous_team.py`
+
+### s12 Worktree Isolation（规划）
+
+- `features/worktree_isolation.py`
+- `storage/.worktrees/`
+
+## 后续演进约束
+
+- 新能力优先增量接入 `core/loop.py`，稳定后再抽象
+- 不回退到“单文件堆叠”
+- 不在 `features/` 下新建子目录
+- 文档与代码同步更新，避免“目标结构”和真实结构长期偏离

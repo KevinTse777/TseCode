@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
-from features.skills.loader import SkillLoader
+from features.loader import SkillLoader
 
 
 load_dotenv(override=True)

@@ -2,6 +2,7 @@ from llm.client import client
 from config import settings
 from tools.registry import TOOL_HANDLERS, TOOLS
 from core.diagnostics import DIAG_SLOW_MS, diag_enabled, diag_log, elapsed_ms, now_perf
+from features.context_compact import auto_compact, estimate_tokens, micro_compact, THRESHOLD
 
 def agent_loop(messages: list):
     loop_start = now_perf()
@@ -17,6 +18,16 @@ def agent_loop(messages: list):
             message_count=len(messages),
         )
     while True:
+        micro_compact(messages)
+        if estimate_tokens(messages) > THRESHOLD:
+            print("\033[33m[auto_compact triggered]\033[0m")
+            messages[:] = auto_compact(messages)
+            if diag_enabled():
+                diag_log(
+                    "context_auto_compact",
+                    threshold=THRESHOLD,
+                    message_count=len(messages),
+                )
         round_idx += 1
         llm_start = now_perf()
         response = client.messages.create(
@@ -55,10 +66,17 @@ def agent_loop(messages: list):
         # Execute each tool call, collect results
         results = []
         used_todo = False
+        manual_compact = False
+        compact_focus = None
         for block in response.content:
             if block.type == "tool_use":
                 tool_calls += 1
                 handler = TOOL_HANDLERS.get(block.name)
+                if block.name == "compact":
+                    manual_compact = True
+                    focus = block.input.get("focus")
+                    if isinstance(focus, str) and focus.strip():
+                        compact_focus = focus.strip()
                 if block.name == "task":
                     task_calls += 1
                     desc = block.input.get("description", "subtask")
@@ -92,3 +110,12 @@ def agent_loop(messages: list):
         if rounds_since_todo >= 3:
             results.insert(0, {"type": "text", "text": "<reminder>Update your todos.</reminder>"})
         messages.append({"role": "user", "content": results})
+        if manual_compact:
+            print("\033[33m[manual compact]\033[0m")
+            messages[:] = auto_compact(messages, focus=compact_focus)
+            if diag_enabled():
+                diag_log(
+                    "context_manual_compact",
+                    focus=compact_focus or "",
+                    message_count=len(messages),
+                )

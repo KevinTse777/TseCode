@@ -1,8 +1,8 @@
 from tools.bash_tool import run_bash
 from tools.file_tools import run_edit, run_read, run_write
 from features.todo import TODO
-from features.subagent.runner import run_subagent
-from features.skills.loader import SkillLoader
+from features.runner import run_subagent
+from features.loader import SkillLoader
 from config import settings
 
 
@@ -16,6 +16,7 @@ TOOL_HANDLERS = {
     "todo": lambda **kw: TODO.update(kw["items"]),
     "task": lambda **kw: run_subagent(kw["prompt"]),
     "load_skill": lambda **kw: SKILL_LOADER.get_content(kw["name"]),
+    "compact": lambda **kw: "Manual compression requested.",
 }
 
 TOOLS = [
@@ -109,6 +110,19 @@ TOOLS = [
             "type": "object",
             "properties": {"name": {"type": "string"}},
             "required": ["name"],
+        },
+    },
+    {
+        "name": "compact",
+        "description": "Trigger manual conversation compression.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "focus": {
+                    "type": "string",
+                    "description": "Optional guidance for what to preserve in summary.",
+                }
+            },
         },
     },
 ]
