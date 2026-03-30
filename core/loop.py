@@ -1,8 +1,12 @@
+import json
+
 from llm.client import client
 from config import settings
 from tools.registry import TOOL_HANDLERS, TOOLS
 from core.diagnostics import DIAG_SLOW_MS, diag_enabled, diag_log, elapsed_ms, now_perf
 from features.context_compact import auto_compact, estimate_tokens, micro_compact, THRESHOLD
+from features.background_tasks import BG
+from features.team_bus import BUS
 
 def agent_loop(messages: list):
     loop_start = now_perf()
@@ -18,6 +22,39 @@ def agent_loop(messages: list):
             message_count=len(messages),
         )
     while True:
+        inbox_messages = BUS.read_inbox("lead")
+        if inbox_messages:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"<inbox>{json.dumps(inbox_messages, indent=2)}</inbox>",
+                }
+            )
+            messages.append({"role": "assistant", "content": "Noted inbox messages."})
+            if diag_enabled():
+                diag_log(
+                    "inbox_messages_injected",
+                    count=len(inbox_messages),
+                )
+
+        notifications = BG.drain_notifications()
+        if notifications:
+            notif_text = "\n".join(
+                f"[bg:{n['task_id']}] {n['status']}: {n['result']}"
+                for n in notifications
+            )
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"<background-results>\n{notif_text}\n</background-results>",
+                }
+            )
+            messages.append({"role": "assistant", "content": "Noted background results."})
+            if diag_enabled():
+                diag_log(
+                    "background_notifications_injected",
+                    count=len(notifications),
+                )
         micro_compact(messages)
         if estimate_tokens(messages) > THRESHOLD:
             print("\033[33m[auto_compact triggered]\033[0m")

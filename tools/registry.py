@@ -1,8 +1,13 @@
+import json
+
 from tools.bash_tool import run_bash
 from tools.file_tools import run_edit, run_read, run_write
 from features.todo import TODO
 from features.runner import run_subagent
 from features.loader import SkillLoader
+from features.task_system import TASKS
+from features.background_tasks import BG, run_background
+from features.team_bus import BUS, TEAM
 from config import settings
 
 
@@ -15,6 +20,27 @@ TOOL_HANDLERS = {
     "edit_file": lambda **kw: run_edit(kw["path"], kw["old_text"], kw["new_text"]),
     "todo": lambda **kw: TODO.update(kw["items"]),
     "task": lambda **kw: run_subagent(kw["prompt"]),
+    "task_create": lambda **kw: TASKS.create(kw["subject"], kw.get("description", "")),
+    "task_update": lambda **kw: TASKS.update(
+        kw["task_id"],
+        kw.get("status"),
+        kw.get("addBlockedBy"),
+        kw.get("addBlocks"),
+    ),
+    "task_list": lambda **kw: TASKS.list_all(),
+    "task_get": lambda **kw: TASKS.get(kw["task_id"]),
+    "background_run": lambda **kw: run_background(kw["command"], kw.get("timeout", 300)),
+    "check_background": lambda **kw: BG.check(kw.get("task_id")),
+    "spawn_teammate": lambda **kw: TEAM.spawn(kw["name"], kw["role"], kw["prompt"]),
+    "list_teammates": lambda **kw: TEAM.list_all(),
+    "send_message": lambda **kw: BUS.send(
+        "lead",
+        kw["to"],
+        kw["content"],
+        kw.get("msg_type", "message"),
+    ),
+    "read_inbox": lambda **kw: json.dumps(BUS.read_inbox("lead"), indent=2),
+    "broadcast": lambda **kw: BUS.broadcast("lead", kw["content"], TEAM.member_names()),
     "load_skill": lambda **kw: SKILL_LOADER.get_content(kw["name"]),
     "compact": lambda **kw: "Manual compression requested.",
 }
@@ -101,6 +127,144 @@ TOOLS = [
                 "description": {"type": "string"},
             },
             "required": ["prompt"],
+        },
+    },
+    {
+        "name": "task_create",
+        "description": "Create a persistent task in the task system.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "subject": {"type": "string"},
+                "description": {"type": "string"},
+            },
+            "required": ["subject"],
+        },
+    },
+    {
+        "name": "task_update",
+        "description": "Update a task status or dependency graph edges.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer"},
+                "status": {
+                    "type": "string",
+                    "enum": ["pending", "in_progress", "completed"],
+                },
+                "addBlockedBy": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                },
+                "addBlocks": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                },
+            },
+            "required": ["task_id"],
+        },
+    },
+    {
+        "name": "task_list",
+        "description": "List all persistent tasks with status summary.",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "task_get",
+        "description": "Get full details of one persistent task by ID.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer"},
+            },
+            "required": ["task_id"],
+        },
+    },
+    {
+        "name": "background_run",
+        "description": "Run command in background thread and return task_id immediately.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "command": {"type": "string"},
+                "timeout": {"type": "integer"},
+            },
+            "required": ["command"],
+        },
+    },
+    {
+        "name": "check_background",
+        "description": "Check one background task by task_id, or list all when omitted.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "spawn_teammate",
+        "description": "Spawn a persistent teammate running in its own loop thread.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "role": {"type": "string"},
+                "prompt": {"type": "string"},
+            },
+            "required": ["name", "role", "prompt"],
+        },
+    },
+    {
+        "name": "list_teammates",
+        "description": "List teammates with role and status.",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "send_message",
+        "description": "Send a message to one teammate inbox.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string"},
+                "content": {"type": "string"},
+                "msg_type": {
+                    "type": "string",
+                    "enum": [
+                        "message",
+                        "broadcast",
+                        "shutdown_request",
+                        "shutdown_response",
+                        "plan_approval_response",
+                    ],
+                },
+            },
+            "required": ["to", "content"],
+        },
+    },
+    {
+        "name": "read_inbox",
+        "description": "Read and drain lead inbox.",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "broadcast",
+        "description": "Broadcast a message to all teammates.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "content": {"type": "string"},
+            },
+            "required": ["content"],
         },
     },
     {

@@ -31,16 +31,19 @@ TseCode/
 │  ├─ runner.py            # subagent
 │  ├─ loader.py            # skill loading
 │  ├─ context_compact.py   # s06
-│  ├─ task_system.py       # s07 (规划)
-│  ├─ background_tasks.py  # s08 (规划)
-│  ├─ team_bus.py          # s09 (规划)
+│  ├─ task_system.py       # s07
+│  ├─ background_tasks.py  # s08
+│  ├─ team_bus.py          # s09
 │  ├─ team_protocols.py    # s10 (规划)
 │  ├─ autonomous_team.py   # s11 (规划)
 │  └─ worktree_isolation.py# s12 (规划)
 ├─ skills/
 │  └─ */SKILL.md
 ├─ tests/
-│  └─ test_todo_loop.py
+│  ├─ test_todo_loop.py
+│  ├─ test_task_system.py
+│  ├─ test_background_tasks.py
+│  └─ test_team_bus.py
 └─ storage/
    ├─ .tasks/
    ├─ .team/
@@ -63,6 +66,15 @@ TseCode/
 - `features/runner.py`：subagent 执行
 - `features/loader.py`：skill 加载
 - `features/context_compact.py`：三层上下文压缩（micro + auto + manual trigger）
+- `features/task_system.py`：任务系统（JSON 持久化 + 依赖图）
+- `features/background_tasks.py`：后台任务（异步执行 + 结果通知注入）
+- `features/team_bus.py`：团队系统（持久化队友 + JSONL 收件箱）
+- `tools/registry.py`：已注册 `task_create/task_update/task_list/task_get` 四个任务工具
+- `tools/registry.py`：已注册 `background_run/check_background` 两个后台任务工具
+- `tools/registry.py`：已注册 `spawn_teammate/list_teammates/send_message/read_inbox/broadcast` 五个团队工具
+- `tests/test_task_system.py`：任务依赖与解锁行为回归测试
+- `tests/test_background_tasks.py`：后台任务与通知注入回归测试
+- `tests/test_team_bus.py`：团队消息与 inbox 注入回归测试
 
 ## 分层职责
 
@@ -92,7 +104,10 @@ TseCode/
 - `runner.py` 对应 `s04`
 - `loader.py` 对应 `s05`
 - `context_compact.py` 对应 `s06`
-- 其余阶段（`s07-s12`）按单文件或少量平铺文件继续补齐
+- `task_system.py` 对应 `s07`
+- `background_tasks.py` 对应 `s08`
+- `team_bus.py` 对应 `s09`
+- 其余阶段（`s10-s12`）按单文件或少量平铺文件继续补齐
 
 ### `storage/`
 
@@ -134,16 +149,16 @@ TseCode/
 
 - `features/context_compact.py`
 
-### s07 Task System（规划）
+### s07 Task System（已实现）
 
 - `features/task_system.py`
 - `storage/.tasks/`
 
-### s08 Background Tasks（规划）
+### s08 Background Tasks（已实现）
 
 - `features/background_tasks.py`
 
-### s09 Agent Teams（规划）
+### s09 Agent Teams（已实现）
 
 - `features/team_bus.py`
 - `storage/.team/`
