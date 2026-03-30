@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment files
+.env
+.envrc
+
+# Test and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+
+# Runtime data
+.transcripts/
+storage/.tasks/
+storage/.worktrees/
+storage/.team/
+storage/.diag/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
