@@ -41,3 +41,22 @@ def test_task_list_summary(tmp_path: Path) -> None:
     assert "#1: A" in result
     assert "#2: B (blocked by: [1])" in result
     assert "[>]" in result
+
+
+def test_scan_unclaimed_and_claim(tmp_path: Path) -> None:
+    manager = TaskManager(tmp_path / ".tasks")
+    manager.create("Ready task")
+    manager.create("Blocked task")
+    manager.update(task_id=2, add_blocked_by=[1])
+
+    unclaimed = manager.scan_unclaimed()
+    assert [task["id"] for task in unclaimed] == [1]
+
+    claimed = manager.claim(1, "alice")
+    assert claimed == "Claimed task #1 for alice"
+    t1 = _load_task(tmp_path / ".tasks", 1)
+    assert t1["owner"] == "alice"
+    assert t1["status"] == "in_progress"
+
+    still_unclaimed = manager.scan_unclaimed()
+    assert still_unclaimed == []

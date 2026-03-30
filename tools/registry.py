@@ -8,6 +8,11 @@ from features.loader import SkillLoader
 from features.task_system import TASKS
 from features.background_tasks import BG, run_background
 from features.team_bus import BUS, TEAM
+from features.team_protocols import (
+    check_shutdown_status,
+    handle_plan_review,
+    handle_shutdown_request,
+)
 from config import settings
 
 
@@ -41,6 +46,16 @@ TOOL_HANDLERS = {
     ),
     "read_inbox": lambda **kw: json.dumps(BUS.read_inbox("lead"), indent=2),
     "broadcast": lambda **kw: BUS.broadcast("lead", kw["content"], TEAM.member_names()),
+    "shutdown_request": lambda **kw: handle_shutdown_request(kw["teammate"], BUS, TEAM),
+    "shutdown_response": lambda **kw: check_shutdown_status(kw["request_id"]),
+    "plan_approval": lambda **kw: handle_plan_review(
+        kw["request_id"],
+        kw["approve"],
+        kw.get("feedback", ""),
+        BUS,
+    ),
+    "idle": lambda **kw: "Lead does not idle.",
+    "claim_task": lambda **kw: TASKS.claim(kw["task_id"], "lead"),
     "load_skill": lambda **kw: SKILL_LOADER.get_content(kw["name"]),
     "compact": lambda **kw: "Manual compression requested.",
 }
@@ -265,6 +280,60 @@ TOOLS = [
                 "content": {"type": "string"},
             },
             "required": ["content"],
+        },
+    },
+    {
+        "name": "shutdown_request",
+        "description": "Request teammate graceful shutdown. Returns request_id.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "teammate": {"type": "string"},
+            },
+            "required": ["teammate"],
+        },
+    },
+    {
+        "name": "shutdown_response",
+        "description": "Check shutdown request status by request_id.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "request_id": {"type": "string"},
+            },
+            "required": ["request_id"],
+        },
+    },
+    {
+        "name": "plan_approval",
+        "description": "Approve or reject teammate plan by request_id.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "request_id": {"type": "string"},
+                "approve": {"type": "boolean"},
+                "feedback": {"type": "string"},
+            },
+            "required": ["request_id", "approve"],
+        },
+    },
+    {
+        "name": "idle",
+        "description": "Enter idle state (lead usually should not use this).",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "claim_task",
+        "description": "Claim task from board by task_id.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer"},
+            },
+            "required": ["task_id"],
         },
     },
     {

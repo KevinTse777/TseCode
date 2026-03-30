@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core import loop
 from features.team_bus import MessageBus, TeammateManager
+import features.team_bus as team_bus_module
+from features.task_system import TaskManager
 
 
 def test_message_bus_send_read_and_drain(tmp_path: Path) -> None:
@@ -109,3 +111,20 @@ def test_loop_injects_inbox_messages() -> None:
     injected = [m for m in messages if m["role"] == "user" and isinstance(m["content"], str)]
     assert any("<inbox>" in m["content"] for m in injected)
     assert any('"from": "alice"' in m["content"] for m in injected)
+
+
+def test_teammate_exec_idle_and_claim_task(tmp_path: Path) -> None:
+    bus = MessageBus(tmp_path / "inbox")
+    manager = TeammateManager(tmp_path / ".team", bus)
+    temp_tasks = TaskManager(tmp_path / ".tasks")
+    temp_tasks.create("Implement API")
+
+    original_tasks = team_bus_module.TASKS
+    try:
+        team_bus_module.TASKS = temp_tasks
+        idle_text = manager._exec("alice", "idle", {})
+        assert idle_text == "Entering idle phase."
+        claim_text = manager._exec("alice", "claim_task", {"task_id": 1})
+        assert claim_text == "Claimed task #1 for alice"
+    finally:
+        team_bus_module.TASKS = original_tasks

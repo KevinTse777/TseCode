@@ -31,6 +31,8 @@ Use load_skill to access specialized knowledge before tackling unfamiliar topics
 Use task_create/task_update/task_list/task_get to manage persistent multi-step plans.
 Use background_run/check_background for long-running shell tasks.
 Use spawn_teammate/send_message/read_inbox/list_teammates/broadcast for team collaboration.
+Use shutdown_request/shutdown_response and plan_approval for team protocols.
+Use idle/claim_task to support autonomous teammate task pickup.
 
 Skills available:
 {SKILL_LOADER.get_descriptions()}"""

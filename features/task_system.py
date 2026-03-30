@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 from config import settings
@@ -9,6 +10,7 @@ class TaskManager:
         self.dir = tasks_dir
         self.dir.mkdir(parents=True, exist_ok=True)
         self._next_id = self._max_id() + 1
+        self._claim_lock = threading.Lock()
 
     def _max_id(self) -> int:
         ids = []
@@ -104,8 +106,42 @@ class TaskManager:
                 if task.get("blockedBy")
                 else ""
             )
-            lines.append(f"{marker} #{task['id']}: {task['subject']}{blocked}")
+            owner = f" (owner: {task['owner']})" if task.get("owner") else ""
+            lines.append(f"{marker} #{task['id']}: {task['subject']}{blocked}{owner}")
         return "\n".join(lines)
+
+    def scan_unclaimed(self) -> list[dict]:
+        unclaimed = []
+        for file_path in sorted(self.dir.glob("task_*.json")):
+            task = json.loads(file_path.read_text())
+            if (
+                task.get("status") == "pending"
+                and not task.get("owner")
+                and not task.get("blockedBy")
+            ):
+                unclaimed.append(task)
+        return unclaimed
+
+    def claim(self, task_id: int, owner: str) -> str:
+        owner_name = str(owner).strip()
+        if not owner_name:
+            return "Error: owner required"
+        with self._claim_lock:
+            try:
+                task = self._load(task_id)
+            except ValueError as exc:
+                return f"Error: {exc}"
+            if task.get("status") == "completed":
+                return f"Error: Task {task_id} already completed"
+            if task.get("blockedBy"):
+                return f"Error: Task {task_id} is blocked by {task['blockedBy']}"
+            current_owner = str(task.get("owner", "")).strip()
+            if current_owner and current_owner != owner_name:
+                return f"Error: Task {task_id} already claimed by {current_owner}"
+            task["owner"] = owner_name
+            task["status"] = "in_progress"
+            self._save(task)
+        return f"Claimed task #{task_id} for {owner_name}"
 
 
 TASKS = TaskManager(settings.workdir / "storage" / ".tasks")

@@ -7,6 +7,12 @@ from config import settings
 from llm.client import client
 from tools.bash_tool import run_bash
 from tools.file_tools import run_edit, run_read, run_write
+from features.autonomous_team import IDLE_TIMEOUT, POLL_INTERVAL, make_identity_block
+from features.task_system import TASKS
+from features.team_protocols import (
+    handle_teammate_shutdown_response,
+    submit_plan_for_approval,
+)
 
 
 VALID_MSG_TYPES = {
@@ -179,6 +185,49 @@ class TeammateManager:
                     "properties": {},
                 },
             },
+            {
+                "name": "shutdown_response",
+                "description": "Respond to shutdown request with approve/reject.",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "request_id": {"type": "string"},
+                        "approve": {"type": "boolean"},
+                        "reason": {"type": "string"},
+                    },
+                    "required": ["request_id", "approve"],
+                },
+            },
+            {
+                "name": "plan_approval",
+                "description": "Submit a plan for lead approval.",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "plan": {"type": "string"},
+                    },
+                    "required": ["plan"],
+                },
+            },
+            {
+                "name": "idle",
+                "description": "Signal no more immediate work and enter idle polling phase.",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {},
+                },
+            },
+            {
+                "name": "claim_task",
+                "description": "Claim task from board by task_id.",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "task_id": {"type": "integer"},
+                    },
+                    "required": ["task_id"],
+                },
+            },
         ]
 
     def _exec(self, sender: str, tool_name: str, args: dict) -> str:
@@ -199,54 +248,186 @@ class TeammateManager:
             )
         if tool_name == "read_inbox":
             return json.dumps(self.bus.read_inbox(sender), indent=2)
+        if tool_name == "shutdown_response":
+            return handle_teammate_shutdown_response(
+                sender=sender,
+                request_id=args["request_id"],
+                approve=bool(args["approve"]),
+                reason=args.get("reason", ""),
+                bus=self.bus,
+            )
+        if tool_name == "plan_approval":
+            return submit_plan_for_approval(
+                sender=sender,
+                plan=args.get("plan", ""),
+                bus=self.bus,
+            )
+        if tool_name == "idle":
+            return "Entering idle phase."
+        if tool_name == "claim_task":
+            return TASKS.claim(args["task_id"], sender)
         return f"Unknown tool: {tool_name}"
 
     def _teammate_loop(self, name: str, role: str, prompt: str) -> None:
+        team_name = self.config.get("team_name", "default")
         system_prompt = (
-            f"You are '{name}', role: {role}, at {settings.workdir}. "
-            "Use send_message to communicate and complete your task."
+            f"You are '{name}', role: {role}, team: {team_name}, at {settings.workdir}. "
+            "Use send_message to communicate. Submit plans with plan_approval before major work. "
+            "Respond to shutdown_request with shutdown_response. "
+            "Use idle tool when no immediate work remains. You can auto-claim tasks."
         )
         messages = [{"role": "user", "content": prompt}]
         tools = self._teammate_tools()
+        while True:
+            idle_requested = False
+            should_exit = False
 
-        for _ in range(50):
-            inbox_messages = self.bus.read_inbox(name)
-            for msg in inbox_messages:
-                messages.append({"role": "user", "content": json.dumps(msg)})
-            try:
-                response = client.messages.create(
-                    model=settings.model,
-                    system=system_prompt,
-                    messages=messages,
-                    tools=tools,
-                    max_tokens=8000,
-                )
-            except Exception:
-                break
+            # -- WORK PHASE --
+            for _ in range(50):
+                inbox_messages = self.bus.read_inbox(name)
+                for msg in inbox_messages:
+                    messages.append({"role": "user", "content": json.dumps(msg)})
+                    if msg.get("type") == "shutdown_request":
+                        output = self._exec(
+                            name,
+                            "shutdown_response",
+                            {
+                                "request_id": msg.get("request_id", ""),
+                                "approve": True,
+                                "reason": "Auto-approved while working.",
+                            },
+                        )
+                        print(f"  [{name}] shutdown_response: {str(output)[:120]}")
+                        should_exit = True
+                        break
+                if should_exit:
+                    break
 
-            messages.append({"role": "assistant", "content": response.content})
-            if response.stop_reason != "tool_use":
-                break
+                try:
+                    response = client.messages.create(
+                        model=settings.model,
+                        system=system_prompt,
+                        messages=messages,
+                        tools=tools,
+                        max_tokens=8000,
+                    )
+                except Exception:
+                    member = self._find_member(name)
+                    if member:
+                        member["status"] = "idle"
+                        self._save_config()
+                    return
 
-            results = []
-            for block in response.content:
-                if block.type != "tool_use":
-                    continue
-                output = self._exec(name, block.name, block.input)
-                print(f"  [{name}] {block.name}: {str(output)[:120]}")
-                results.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": str(output),
-                    }
-                )
-            messages.append({"role": "user", "content": results})
+                messages.append({"role": "assistant", "content": response.content})
+                if response.stop_reason != "tool_use":
+                    idle_requested = True
+                    break
 
-        member = self._find_member(name)
-        if member and member["status"] != "shutdown":
-            member["status"] = "idle"
-            self._save_config()
+                results = []
+                for block in response.content:
+                    if block.type != "tool_use":
+                        continue
+                    if block.name == "idle":
+                        idle_requested = True
+                    output = self._exec(name, block.name, block.input)
+                    print(f"  [{name}] {block.name}: {str(output)[:120]}")
+                    if block.name == "shutdown_response" and block.input.get("approve"):
+                        should_exit = True
+                    results.append(
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": str(output),
+                        }
+                    )
+                messages.append({"role": "user", "content": results})
+                if should_exit or idle_requested:
+                    break
+
+            if should_exit:
+                member = self._find_member(name)
+                if member:
+                    member["status"] = "shutdown"
+                    self._save_config()
+                return
+
+            # -- IDLE PHASE --
+            member = self._find_member(name)
+            if member and member["status"] != "idle":
+                member["status"] = "idle"
+                self._save_config()
+
+            resume = False
+            polls = IDLE_TIMEOUT // max(POLL_INTERVAL, 1)
+            for _ in range(polls):
+                time.sleep(POLL_INTERVAL)
+                inbox_messages = self.bus.read_inbox(name)
+                if inbox_messages:
+                    for msg in inbox_messages:
+                        messages.append({"role": "user", "content": json.dumps(msg)})
+                        if msg.get("type") == "shutdown_request":
+                            output = self._exec(
+                                name,
+                                "shutdown_response",
+                                {
+                                    "request_id": msg.get("request_id", ""),
+                                    "approve": True,
+                                    "reason": "Auto-approved while idle.",
+                                },
+                            )
+                            print(f"  [{name}] shutdown_response: {str(output)[:120]}")
+                            member = self._find_member(name)
+                            if member:
+                                member["status"] = "shutdown"
+                                self._save_config()
+                            return
+                    resume = True
+                    break
+
+                unclaimed = TASKS.scan_unclaimed()
+                if unclaimed:
+                    task = unclaimed[0]
+                    claim_result = TASKS.claim(task["id"], name)
+                    if claim_result.startswith("Error:"):
+                        continue
+                    if len(messages) <= 3:
+                        messages.insert(0, make_identity_block(name, role, team_name))
+                        messages.insert(
+                            1,
+                            {
+                                "role": "assistant",
+                                "content": f"I am {name}. Continuing.",
+                            },
+                        )
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"<auto-claimed>Task #{task['id']}: {task['subject']}\n"
+                                f"{task.get('description', '')}</auto-claimed>"
+                            ),
+                        }
+                    )
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": f"Claimed task #{task['id']}. Working on it.",
+                        }
+                    )
+                    resume = True
+                    break
+
+            if not resume:
+                member = self._find_member(name)
+                if member:
+                    member["status"] = "shutdown"
+                    self._save_config()
+                return
+
+            member = self._find_member(name)
+            if member and member["status"] != "working":
+                member["status"] = "working"
+                self._save_config()
 
     def list_all(self) -> str:
         if not self.config["members"]:
