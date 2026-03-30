@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from pathlib import Path
 
 from config import settings
@@ -40,6 +41,9 @@ class TaskManager:
             "blockedBy": [],
             "blocks": [],
             "owner": "",
+            "worktree": "",
+            "created_at": time.time(),
+            "updated_at": time.time(),
         }
         if not task["subject"]:
             raise ValueError("subject required")
@@ -49,6 +53,10 @@ class TaskManager:
 
     def get(self, task_id: int) -> str:
         return json.dumps(self._load(task_id), indent=2)
+
+    def exists(self, task_id: int) -> bool:
+        path = self.dir / f"task_{task_id}.json"
+        return path.exists()
 
     def update(
         self,
@@ -77,6 +85,7 @@ class TaskManager:
                     blocked["blockedBy"].append(task_id)
                     blocked["blockedBy"] = sorted(set(blocked["blockedBy"]))
                     self._save(blocked)
+        task["updated_at"] = time.time()
         self._save(task)
         return json.dumps(task, indent=2)
 
@@ -107,7 +116,10 @@ class TaskManager:
                 else ""
             )
             owner = f" (owner: {task['owner']})" if task.get("owner") else ""
-            lines.append(f"{marker} #{task['id']}: {task['subject']}{blocked}{owner}")
+            worktree = f" (wt: {task['worktree']})" if task.get("worktree") else ""
+            lines.append(
+                f"{marker} #{task['id']}: {task['subject']}{blocked}{owner}{worktree}"
+            )
         return "\n".join(lines)
 
     def scan_unclaimed(self) -> list[dict]:
@@ -140,8 +152,30 @@ class TaskManager:
                 return f"Error: Task {task_id} already claimed by {current_owner}"
             task["owner"] = owner_name
             task["status"] = "in_progress"
+            task["updated_at"] = time.time()
             self._save(task)
         return f"Claimed task #{task_id} for {owner_name}"
+
+    def bind_worktree(self, task_id: int, worktree: str, owner: str = "") -> str:
+        task = self._load(task_id)
+        wt_name = str(worktree).strip()
+        if not wt_name:
+            raise ValueError("worktree required")
+        task["worktree"] = wt_name
+        if owner:
+            task["owner"] = str(owner).strip()
+        if task.get("status") == "pending":
+            task["status"] = "in_progress"
+        task["updated_at"] = time.time()
+        self._save(task)
+        return json.dumps(task, indent=2)
+
+    def unbind_worktree(self, task_id: int) -> str:
+        task = self._load(task_id)
+        task["worktree"] = ""
+        task["updated_at"] = time.time()
+        self._save(task)
+        return json.dumps(task, indent=2)
 
 
 TASKS = TaskManager(settings.workdir / "storage" / ".tasks")

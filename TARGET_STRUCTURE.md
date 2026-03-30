@@ -36,7 +36,7 @@ TseCode/
 │  ├─ team_bus.py          # s09
 │  ├─ team_protocols.py    # s10
 │  ├─ autonomous_team.py   # s11
-│  └─ worktree_isolation.py# s12 (规划)
+│  └─ worktree_isolation.py# s12
 ├─ skills/
 │  └─ */SKILL.md
 ├─ tests/
@@ -44,7 +44,8 @@ TseCode/
 │  ├─ test_task_system.py
 │  ├─ test_background_tasks.py
 │  ├─ test_team_bus.py
-│  └─ test_team_protocols.py
+│  ├─ test_team_protocols.py
+│  └─ test_worktree_isolation.py
 └─ storage/
    ├─ .tasks/
    ├─ .team/
@@ -72,15 +73,18 @@ TseCode/
 - `features/team_bus.py`：团队系统（持久化队友 + JSONL 收件箱）
 - `features/team_protocols.py`：团队协议（shutdown 握手 + plan 审批）
 - `features/autonomous_team.py`：自治参数与身份重注入（idle poll + auto-claim）
+- `features/worktree_isolation.py`：worktree 隔离执行（index + events + task 绑定）
 - `tools/registry.py`：已注册 `task_create/task_update/task_list/task_get` 四个任务工具
 - `tools/registry.py`：已注册 `background_run/check_background` 两个后台任务工具
 - `tools/registry.py`：已注册 `spawn_teammate/list_teammates/send_message/read_inbox/broadcast` 五个团队工具
 - `tools/registry.py`：已注册 `shutdown_request/shutdown_response/plan_approval` 三个协议工具
 - `tools/registry.py`：已注册 `idle/claim_task` 两个自治工具
+- `tools/registry.py`：已注册 `task_bind_worktree` 和 `worktree_*` 隔离执行工具
 - `tests/test_task_system.py`：任务依赖与解锁行为回归测试
 - `tests/test_background_tasks.py`：后台任务与通知注入回归测试
 - `tests/test_team_bus.py`：团队消息与 inbox 注入回归测试
 - `tests/test_team_protocols.py`：协议请求-响应状态机回归测试
+- `tests/test_worktree_isolation.py`：worktree 生命周期与任务绑定回归测试
 
 ## 分层职责
 
@@ -115,7 +119,7 @@ TseCode/
 - `team_bus.py` 对应 `s09`
 - `team_protocols.py` 对应 `s10`
 - `autonomous_team.py` 对应 `s11`
-- 其余阶段（`s12`）按单文件或少量平铺文件继续补齐
+- `worktree_isolation.py` 对应 `s12`
 
 ### `storage/`
 
@@ -179,7 +183,7 @@ TseCode/
 
 - `features/autonomous_team.py`
 
-### s12 Worktree Isolation（规划）
+### s12 Worktree Isolation（已实现）
 
 - `features/worktree_isolation.py`
 - `storage/.worktrees/`

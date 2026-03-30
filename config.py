@@ -33,6 +33,7 @@ Use background_run/check_background for long-running shell tasks.
 Use spawn_teammate/send_message/read_inbox/list_teammates/broadcast for team collaboration.
 Use shutdown_request/shutdown_response and plan_approval for team protocols.
 Use idle/claim_task to support autonomous teammate task pickup.
+Use task_bind_worktree and worktree_* tools for isolated parallel execution lanes.
 
 Skills available:
 {SKILL_LOADER.get_descriptions()}"""

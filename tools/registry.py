@@ -8,6 +8,7 @@ from features.loader import SkillLoader
 from features.task_system import TASKS
 from features.background_tasks import BG, run_background
 from features.team_bus import BUS, TEAM
+from features.worktree_isolation import EVENTS, WORKTREES
 from features.team_protocols import (
     check_shutdown_status,
     handle_plan_review,
@@ -34,6 +35,11 @@ TOOL_HANDLERS = {
     ),
     "task_list": lambda **kw: TASKS.list_all(),
     "task_get": lambda **kw: TASKS.get(kw["task_id"]),
+    "task_bind_worktree": lambda **kw: TASKS.bind_worktree(
+        kw["task_id"],
+        kw["worktree"],
+        kw.get("owner", ""),
+    ),
     "background_run": lambda **kw: run_background(kw["command"], kw.get("timeout", 300)),
     "check_background": lambda **kw: BG.check(kw.get("task_id")),
     "spawn_teammate": lambda **kw: TEAM.spawn(kw["name"], kw["role"], kw["prompt"]),
@@ -56,6 +62,21 @@ TOOL_HANDLERS = {
     ),
     "idle": lambda **kw: "Lead does not idle.",
     "claim_task": lambda **kw: TASKS.claim(kw["task_id"], "lead"),
+    "worktree_create": lambda **kw: WORKTREES.create(
+        kw["name"],
+        kw.get("task_id"),
+        kw.get("base_ref", "HEAD"),
+    ),
+    "worktree_list": lambda **kw: WORKTREES.list_all(),
+    "worktree_status": lambda **kw: WORKTREES.status(kw["name"]),
+    "worktree_run": lambda **kw: WORKTREES.run(kw["name"], kw["command"]),
+    "worktree_keep": lambda **kw: WORKTREES.keep(kw["name"]),
+    "worktree_remove": lambda **kw: WORKTREES.remove(
+        kw["name"],
+        kw.get("force", False),
+        kw.get("complete_task", False),
+    ),
+    "worktree_events": lambda **kw: EVENTS.list_recent(kw.get("limit", 20)),
     "load_skill": lambda **kw: SKILL_LOADER.get_content(kw["name"]),
     "compact": lambda **kw: "Manual compression requested.",
 }
@@ -199,6 +220,19 @@ TOOLS = [
         },
     },
     {
+        "name": "task_bind_worktree",
+        "description": "Bind a task to a worktree name.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "integer"},
+                "worktree": {"type": "string"},
+                "owner": {"type": "string"},
+            },
+            "required": ["task_id", "worktree"],
+        },
+    },
+    {
         "name": "background_run",
         "description": "Run command in background thread and return task_id immediately.",
         "input_schema": {
@@ -334,6 +368,84 @@ TOOLS = [
                 "task_id": {"type": "integer"},
             },
             "required": ["task_id"],
+        },
+    },
+    {
+        "name": "worktree_create",
+        "description": "Create a git worktree and optionally bind to a task.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "task_id": {"type": "integer"},
+                "base_ref": {"type": "string"},
+            },
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "worktree_list",
+        "description": "List worktrees tracked in storage/.worktrees/index.json.",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "worktree_status",
+        "description": "Show git status for one worktree.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+            },
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "worktree_run",
+        "description": "Run shell command inside a named worktree.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "command": {"type": "string"},
+            },
+            "required": ["name", "command"],
+        },
+    },
+    {
+        "name": "worktree_remove",
+        "description": "Remove a worktree and optionally complete bound task.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "force": {"type": "boolean"},
+                "complete_task": {"type": "boolean"},
+            },
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "worktree_keep",
+        "description": "Mark a worktree as kept without removing it.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+            },
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "worktree_events",
+        "description": "List recent worktree/task lifecycle events.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer"},
+            },
         },
     },
     {

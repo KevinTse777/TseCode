@@ -1,0 +1,13 @@
+{
+  "worktrees": [
+    {
+      "name": "smoke-857376",
+      "path": "/Users/tse/Documents/CODING/learn-claude-code/TseCode/storage/.worktrees/smoke-857376",
+      "branch": "wt/smoke-857376",
+      "task_id": 7,
+      "status": "removed",
+      "created_at": 1774857376.4346838,
+      "removed_at": 1774857376.497298
+    }
+  ]
+}
